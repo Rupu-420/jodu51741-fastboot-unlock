@@ -6,6 +6,9 @@
 
 This repository contains **only** the clean firmware images, unlocked UBI root filesystem, and beginner-friendly step-by-step instructions to permanently unlock the **Jio JODU51741 5G ODU** (Root ADB & persistent shell) via Fastboot.
 
+> **⚠️ Disclaimer:**  
+> Follow every step carefully and double-check all file names and commands before flashing. **Incorrect flashing, power interruption during flashing, or using these files on a different device model can brick or permanently damage your ODU.** Proceed at your own risk—this guide is provided for educational and authorized engineering purposes only.
+
 ---
 
 ## 📦 Step 1: Download the Required Files
