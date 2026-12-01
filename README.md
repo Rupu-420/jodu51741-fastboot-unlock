@@ -1,12 +1,59 @@
 # Jio JODU51741 5G ODU — Permanent Fastboot Unlock Guide
 
+[![Author](https://img.shields.io/badge/Author-DC%20Voltage-blue?style=for-the-badge&logo=github)](https://github.com/dc-voltage)
+[![Telegram](https://img.shields.io/badge/Telegram-%40dc__voltage__network-26A5E4?style=for-the-badge&logo=telegram)](https://t.me/dc_voltage_network)
+[![License](https://img.shields.io/badge/Method-100%25%20Free-success?style=for-the-badge)](https://github.com/dc-voltage/JODU51741-Fastboot-Unlock)
+[![Target](https://img.shields.io/badge/Hardware-Jio%20JODU51741%20(SDX65)-orange?style=for-the-badge)](#)
+
+> [!CAUTION]
+> **SCAM ALERT — THIS REPOSITORY IS 100% FREE!**  
+> This basic Fastboot & Root ADB unlock method is published **100% free** by **DC Voltage** ([`@dc_voltage_network`](https://t.me/dc_voltage_network)).  
+> **DO NOT PAY SCAMMERS** who are reselling this public repository, its firmware images, or these instructions. If someone charges you for this free Fastboot unlock method, you are being scammed.
+
+---
+
+## 💖 Support the Developer / Donate
+
+If this free guide saved you time or helped unlock your device, consider supporting future research and releases!
+
+- **UPI ID:** `dcvoltage@ptaxis`
+- **Official Telegram:** [@dc_voltage_network](https://t.me/dc_voltage_network)
+
+<p align="center">
+  <img src="donate-qr.png" alt="Donate via UPI - dcvoltage@ptaxis" width="240" />
+  <br />
+  <sub>Scan to donate via UPI: <code>dcvoltage@ptaxis</code></sub>
+</p>
+
+---
+
+## 🚀 Paid VIP / Full Custom Services
+
+While the **basic bootloader / Fastboot & Root ADB unlock** in this repository is completely free, advanced turnkey solutions and custom firmware mods are available as a **paid service** directly via Telegram: **[@dc_voltage_network](https://t.me/dc_voltage_network)**.
+
+| Feature | Free Public Repo | Paid VIP Service |
+|---|---|---|
+| Clean Boot & Recovery Images | ✅ Included | ✅ Included |
+| Root ADB & Persistent Shell (`unlocked_recoveryfs.ubi`) | ✅ Included | ✅ Included |
+| **One-Click GUI Unlock Tool** | ❌ | ✅ Included |
+| **Custom Web UI** | ❌ | ✅ Included |
+| **ACS Off (TR-069 / CWMP Disabled)** | ❌ | ✅ Included |
+| **Multi-SIM APN Configuration** | ❌ | ✅ Included |
+
+📩 **Interested in VIP / Full Custom Services?** Message **[@dc_voltage_network](https://t.me/dc_voltage_network)** on Telegram.
+
+---
+
+## 📋 Overview
+
 > **Author:** [DC Voltage](https://github.com/dc-voltage)  
 > **Telegram Community & Support:** [https://t.me/dc_voltage_network](https://t.me/dc_voltage_network)  
 > **Target Hardware:** Reliance Jio JODU51741 5G ODU (Qualcomm SDX65 NAND)
 
 This repository contains **only** the clean firmware images, unlocked UBI root filesystem, and beginner-friendly step-by-step instructions to permanently unlock the **Jio JODU51741 5G ODU** (Root ADB & persistent shell) via Fastboot.
 
-> **⚠️ Disclaimer:**  
+> [!WARNING]
+> **Hardware Risk Disclaimer:**  
 > Follow every step carefully and double-check all file names and commands before flashing. **Incorrect flashing, power interruption during flashing, or using these files on a different device model can brick or permanently damage your ODU.** Proceed at your own risk—this guide is provided for educational and authorized engineering purposes only.
 
 ---
@@ -120,3 +167,4 @@ fastboot reboot
 
 - **Telegram:** [https://t.me/dc_voltage_network](https://t.me/dc_voltage_network)
 - **GitHub:** [https://github.com/dc-voltage](https://github.com/dc-voltage)
+- **UPI Donations:** `dcvoltage@ptaxis`
