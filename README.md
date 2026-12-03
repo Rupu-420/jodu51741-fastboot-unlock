@@ -192,6 +192,347 @@ All 4 Jio/CWMP services should show **`masked`**, and the last line should print
 
 ---
 
+## 📡 Step 6: Jio ODU Live Status, SMS Inbox & Controls in OpenWrt IDU
+
+If you use an OpenWrt router (such as **JioRouter AX6000 JIDU6J11** at `192.168.31.1`) connected to your ODU (`192.168.225.1`), you can display live **5G/LTE signal metrics, SIM/IMEI info, Network Mode switcher, Reboot ODU button, and ODU SMS Inbox** directly inside OpenWrt LuCI.
+
+<p align="center">
+  <img src="images/openwrt_odu_status.png" alt="Jio ODU Live Status in OpenWrt Overview" width="820" />
+  <br />
+  <sub><b>Status → Overview:</b> Live 5G/LTE signal, cell ID, SIM ICCID, IMEI &amp; ODU Web UI link</sub>
+</p>
+
+<p align="center">
+  <img src="images/openwrt_odu_sms_controls.png" alt="Jio ODU SMS & Controls in OpenWrt" width="820" />
+  <br />
+  <sub><b>Status → Jio ODU:</b> Network Mode selector (4G/5G), Reboot ODU &amp; SMS Inbox</sub>
+</p>
+
+<p align="center">
+  <img src="images/openwrt_system_overview.png" alt="OpenWrt System Overview" width="820" />
+  <br />
+  <sub><b>OpenWrt IDU:</b> JioRouter AX6000 JIDU6J11 running OpenWrt SNAPSHOT + Argon Theme</sub>
+</p>
+
+### Part A: Add Status & Control CGI Scripts on the ODU (`192.168.225.1`)
+
+Connect the ODU via USB, switch ADB to root, and create the two JSON endpoints:
+
+```bash
+adb root
+sleep 2
+
+adb shell '
+cat << "EOF" > /data/www/cgi-bin/odu_status.cgi
+#!/bin/sh
+printf "Content-Type: application/json\r\nCache-Control: no-store\r\n\r\n"
+
+q() {
+  3gcmif "$1" 2>/dev/null | tr "\r\n" " " | sed "s/\"/\\\\\"/g; s/^[[:space:]]*//; s/[[:space:]]*$//"
+}
+
+MODEL=$(cat /foxusr/model_name 2>/dev/null | tr -d "\r\n")
+UPTIME=$(cut -d" " -f1 /proc/uptime 2>/dev/null | cut -d. -f1)
+IMEI=$(q get_imei)
+ICCID=$(q get_iccid)
+SIM=$(q get_sim_status)
+OP=$(q get_operator)
+MODE=$(q get_network_mode)
+DATA=$(q get_data_status_info)
+BAND=$(q get_band_info)
+BW=$(q get_bandwidth)
+PCI=$(q get_pci)
+EARFCN=$(q get_earfcn)
+ECGI=$(q get_ecgi)
+RSSI=$(q get_rssi)
+SINR=$(q get_sinr)
+RSRQ=$(q get_rsrq)
+NR5G=$(q get_nr5g_cellloc)
+
+printf "{\"model\":\"%s\",\"uptime\":\"%s\",\"imei\":\"%s\",\"iccid\":\"%s\",\"sim_status\":\"%s\",\"operator\":\"%s\",\"network_mode\":\"%s\",\"data_status\":\"%s\",\"band\":\"%s\",\"bandwidth\":\"%s\",\"pci\":\"%s\",\"earfcn\":\"%s\",\"ecgi\":\"%s\",\"rssi\":\"%s\",\"sinr\":\"%s\",\"rsrq\":\"%s\",\"nr5g_cellloc\":\"%s\"}\n" \
+  "$MODEL" "$UPTIME" "$IMEI" "$ICCID" "$SIM" "$OP" "$MODE" "$DATA" "$BAND" "$BW" "$PCI" "$EARFCN" "$ECGI" "$RSSI" "$SINR" "$RSRQ" "$NR5G"
+EOF
+chmod 755 /data/www/cgi-bin/odu_status.cgi
+
+cat << "EOF" > /data/www/cgi-bin/odu_ctrl.cgi
+#!/bin/sh
+printf "Content-Type: application/json\r\nCache-Control: no-store\r\n\r\n"
+
+ACTION=""
+PARAM_MODE=""
+PARAM_IDX=""
+IFS="&"
+for kv in $QUERY_STRING; do
+  k=${kv%%=*}
+  v=${kv#*=}
+  case "$k" in
+    action) ACTION="$v" ;;
+    mode) PARAM_MODE="$v" ;;
+    idx) PARAM_IDX="$v" ;;
+  esac
+done
+
+esc() {
+  printf "%s" "$1" | sed "s/\\\\/\\\\\\\\/g; s/\"/\\\\\"/g" | awk "{printf \"%s\\\\n\", \$0}" | sed "s/\\\\n$//"
+}
+
+case "$ACTION" in
+  set_mode)
+    case "$PARAM_MODE" in
+      4|8|10|9|6)
+        OUT=$(3gcmif set_mode_preference -p1 "$PARAM_MODE" 2>&1)
+        printf "{\"ok\":true,\"mode\":\"%s\",\"out\":\"%s\"}\n" "$PARAM_MODE" "$(esc "$OUT")"
+        ;;
+      *)
+        printf "{\"ok\":false,\"error\":\"invalid mode\"}\n"
+        ;;
+    esac
+    ;;
+  del_sms)
+    case "$PARAM_IDX" in
+      [0-9]|[0-9][0-9])
+        OUT=$(3gcmif at_cmd "AT+CMGD=$PARAM_IDX" 2>&1)
+        printf "{\"ok\":true,\"out\":\"%s\"}\n" "$(esc "$OUT")"
+        ;;
+      *)
+        printf "{\"ok\":false,\"error\":\"invalid index\"}\n"
+        ;;
+    esac
+    ;;
+  reboot)
+    printf "{\"ok\":true}\n"
+    (sleep 1; /sbin/reboot) >/dev/null 2>&1 &
+    ;;
+  *)
+    MPREF=$(3gcmif get_mode_preference 2>/dev/null | tr -d "\r\n ")
+    CPMS=$(3gcmif at_cmd "AT+CPMS?" 2>/dev/null | tr -d "\r\n")
+    3gcmif at_cmd "AT+CMGF=1" >/dev/null 2>&1
+    SMS=$(3gcmif at_cmd "AT+CMGL=\"ALL\"" 2>/dev/null | tr -d "\r")
+    printf "{\"mode_pref\":\"%s\",\"cpms\":\"%s\",\"raw_sms\":\"%s\"}\n" \
+      "$(esc "$MPREF")" "$(esc "$CPMS")" "$(esc "$SMS")"
+    ;;
+esac
+EOF
+chmod 755 /data/www/cgi-bin/odu_ctrl.cgi
+'
+```
+
+### Part B: Add LuCI Plugin & `rpcd` Backend on OpenWrt (`192.168.31.1`)
+
+SSH into your OpenWrt router (`ssh root@192.168.31.1`) and run:
+
+```sh
+mkdir -p /usr/libexec/rpcd /usr/share/rpcd/acl.d /usr/share/luci/menu.d /www/luci-static/resources/view/status/include
+
+cat << 'EOF' > /usr/libexec/rpcd/odu
+#!/bin/sh
+case "$1" in
+  list)
+    echo '{"getStatus":{},"getControl":{},"setMode":{"mode":"str"},"delSms":{"idx":"str"},"rebootOdu":{}}'
+    ;;
+  call)
+    read -r input
+    case "$2" in
+      getStatus)
+        out=$(uclient-fetch --no-check-certificate -T 3 -qO- "https://192.168.225.1/cgi-bin/odu_status.cgi" 2>/dev/null)
+        [ -n "$out" ] && echo "$out" || echo '{"error":"ODU unreachable"}'
+        ;;
+      getControl)
+        out=$(uclient-fetch --no-check-certificate -T 4 -qO- "https://192.168.225.1/cgi-bin/odu_ctrl.cgi?action=sms" 2>/dev/null)
+        [ -n "$out" ] && echo "$out" || echo '{"error":"ODU unreachable"}'
+        ;;
+      setMode)
+        m=$(echo "$input" | jsonfilter -e '@.mode' 2>/dev/null)
+        out=$(uclient-fetch --no-check-certificate -T 4 -qO- "https://192.168.225.1/cgi-bin/odu_ctrl.cgi?action=set_mode&mode=$m" 2>/dev/null)
+        [ -n "$out" ] && echo "$out" || echo '{"ok":false}'
+        ;;
+      delSms)
+        i=$(echo "$input" | jsonfilter -e '@.idx' 2>/dev/null)
+        out=$(uclient-fetch --no-check-certificate -T 4 -qO- "https://192.168.225.1/cgi-bin/odu_ctrl.cgi?action=del_sms&idx=$i" 2>/dev/null)
+        [ -n "$out" ] && echo "$out" || echo '{"ok":false}'
+        ;;
+      rebootOdu)
+        out=$(uclient-fetch --no-check-certificate -T 4 -qO- "https://192.168.225.1/cgi-bin/odu_ctrl.cgi?action=reboot" 2>/dev/null)
+        [ -n "$out" ] && echo "$out" || echo '{"ok":false}'
+        ;;
+    esac
+    ;;
+esac
+EOF
+chmod 755 /usr/libexec/rpcd/odu
+
+cat << 'EOF' > /usr/share/rpcd/acl.d/luci-mod-status-odu.json
+{
+  "luci-mod-status": {
+    "description": "Grant access to Jio ODU status and controls",
+    "read": { "ubus": { "odu": [ "getStatus", "getControl" ] } },
+    "write": { "ubus": { "odu": [ "setMode", "delSms", "rebootOdu" ] } }
+  }
+}
+EOF
+
+cat << 'EOF' > /usr/share/luci/menu.d/luci-mod-status-odu.json
+{
+  "admin/status/odu": {
+    "title": "Jio ODU",
+    "order": 2,
+    "action": { "type": "view", "path": "status/odu" },
+    "depends": { "acl": [ "luci-mod-status" ] }
+  }
+}
+EOF
+
+cat << 'EOF' > /www/luci-static/resources/view/status/include/28_odu.js
+'use strict';
+'require baseclass';
+'require rpc';
+
+var callOduStatus = rpc.declare({ object: 'odu', method: 'getStatus' });
+
+return baseclass.extend({
+	title: _('Jio ODU (5G / LTE)'),
+	load: function() { return callOduStatus().catch(function() { return {}; }); },
+	render: function(data) {
+		var d = data || {};
+		if (d.error || !d.model) {
+			return E('div', { 'class': 'alert-message warning' }, _('ODU unreachable at 192.168.225.1'));
+		}
+		var uptimeStr = d.uptime ? ('%t'.format(parseInt(d.uptime, 10) || 0)) : '-';
+		var fields = [
+			_('ODU Model'), d.model || '-',
+			_('ODU Uptime'), uptimeStr,
+			_('Data Status'), d.data_status || '-',
+			_('Operator'), d.operator || '-',
+			_('Network Mode'), d.network_mode || '-',
+			_('Band / Bandwidth'), (d.band || '-') + ' / ' + (d.bandwidth || '-'),
+			_('Signal (RSSI / SINR / RSRQ)'), (d.rssi || '-') + ' dBm / ' + (d.sinr || '-') + ' dB / ' + (d.rsrq || '-') + ' dB',
+			_('PCI / EARFCN / ECGI'), (d.pci || '-') + ' / ' + (d.earfcn || '-') + ' / ' + (d.ecgi || '-'),
+			_('5G NR Cell'), d.nr5g_cellloc || '-',
+			_('SIM / eSIM ICCID'), (d.sim_status || '-') + ' (' + (d.iccid || '-') + ')',
+			_('IMEI'), d.imei || '-',
+			_('ODU Web UI'), E('a', { href: 'https://192.168.225.1', target: '_blank', rel: 'noopener' }, 'https://192.168.225.1')
+		];
+		var table = E('table', { 'class': 'table' });
+		for (var i = 0; i < fields.length; i += 2) {
+			table.appendChild(E('tr', { 'class': 'tr' }, [
+				E('td', { 'class': 'td left', 'width': '33%' }, [ fields[i] ]),
+				E('td', { 'class': 'td left' }, [ fields[i + 1] ])
+			]));
+		}
+		return table;
+	}
+});
+EOF
+
+cat << 'EOF' > /www/luci-static/resources/view/status/odu.js
+'use strict';
+'require view';
+'require rpc';
+'require ui';
+
+var callGetControl = rpc.declare({ object: 'odu', method: 'getControl' });
+var callSetMode = rpc.declare({ object: 'odu', method: 'setMode', params: [ 'mode' ] });
+var callDelSms = rpc.declare({ object: 'odu', method: 'delSms', params: [ 'idx' ] });
+var callRebootOdu = rpc.declare({ object: 'odu', method: 'rebootOdu' });
+
+function parseSms(raw) {
+	if (!raw) return [];
+	var msgs = [], lines = raw.split(/\r?\n/), cur = null;
+	for (var i = 0; i < lines.length; i++) {
+		var l = lines[i];
+		var m = l.match(/^\+CMGL:\s*(\d+),\"([^\"]*)\",\"([^\"]*)\",[^,]*,\"([^\"]*)\"/);
+		if (m) {
+			if (cur) msgs.push(cur);
+			cur = { idx: m[1], stat: m[2], sender: m[3], time: m[4], body: '' };
+		} else if (cur && l !== 'OK' && l !== 'ERROR') {
+			cur.body += (cur.body ? '\n' : '') + l;
+		}
+	}
+	if (cur) msgs.push(cur);
+	return msgs;
+}
+
+return view.extend({
+	load: function() { return callGetControl().catch(function() { return { error: 'ODU unreachable' }; }); },
+	render: function(data) {
+		var d = data || {};
+		var modeSelect = E('select', { 'class': 'cbi-input-select', id: 'odu-mode' }, [
+			E('option', { value: '10', selected: d.mode_pref === '10' ? 'selected' : null }, _('4G + 5G NR Auto (10)')),
+			E('option', { value: '8', selected: d.mode_pref === '8' ? 'selected' : null }, _('5G NR Only (8)')),
+			E('option', { value: '4', selected: d.mode_pref === '4' ? 'selected' : null }, _('4G LTE Only (4)'))
+		]);
+		var ctrlBox = E('div', { 'class': 'cbi-section' }, [
+			E('h3', {}, _('Jio ODU Controls')),
+			E('div', { 'class': 'cbi-value' }, [
+				E('label', { 'class': 'cbi-value-title' }, _('Network Mode')),
+				E('div', { 'class': 'cbi-value-field' }, [
+					modeSelect, ' ',
+					E('button', {
+						'class': 'btn cbi-button cbi-button-apply',
+						click: ui.createHandlerFn(this, function() {
+							return callSetMode(modeSelect.value).then(function() {
+								ui.addNotification(null, E('p', _('ODU network mode updated.')), 'info');
+							});
+						})
+					}, _('Apply Mode')), ' ',
+					E('button', {
+						'class': 'btn cbi-button cbi-button-negative',
+						click: ui.createHandlerFn(this, function() {
+							if (!confirm(_('Reboot Jio ODU (192.168.225.1) now?'))) return;
+							return callRebootOdu().then(function() {
+								ui.addNotification(null, E('p', _('ODU rebooting... wait ~30s.')), 'info');
+							});
+						})
+					}, _('Reboot ODU'))
+				])
+			])
+		]);
+		var msgs = parseSms(d.raw_sms);
+		var smsTable = E('table', { 'class': 'table' }, [
+			E('tr', { 'class': 'tr table-titles' }, [
+				E('th', { 'class': 'th' }, _('From')),
+				E('th', { 'class': 'th' }, _('Time')),
+				E('th', { 'class': 'th' }, _('Message')),
+				E('th', { 'class': 'th' }, _('Action'))
+			])
+		]);
+		if (msgs.length === 0) {
+			smsTable.appendChild(E('tr', { 'class': 'tr placeholder' }, [
+				E('td', { 'class': 'td', colspan: 4 }, _('No SMS messages on ODU.') + (d.cpms ? ' (' + d.cpms + ')' : ''))
+			]));
+		} else {
+			msgs.forEach(function(m) {
+				smsTable.appendChild(E('tr', { 'class': 'tr' }, [
+					E('td', { 'class': 'td' }, m.sender),
+					E('td', { 'class': 'td' }, m.time),
+					E('td', { 'class': 'td' }, m.body),
+					E('td', { 'class': 'td' }, [
+						E('button', {
+							'class': 'btn cbi-button cbi-button-remove',
+							click: ui.createHandlerFn(this, function() { return callDelSms(m.idx).then(function() { location.reload(); }); })
+						}, _('Delete'))
+					])
+				]));
+			});
+		}
+		var smsBox = E('div', { 'class': 'cbi-section' }, [
+			E('h3', {}, [ _('ODU SMS Inbox'), ' ', E('button', { 'class': 'btn cbi-button', click: function() { location.reload(); } }, _('Refresh')) ]),
+			smsTable
+		]);
+		return E('div', {}, [ E('h2', {}, _('Jio ODU SMS & Controls')), ctrlBox, smsBox ]);
+	},
+	handleSaveApply: null, handleSave: null, handleReset: null
+});
+EOF
+
+/etc/init.d/rpcd restart
+rm -rf /tmp/luci-indexcache /tmp/luci-modulecache
+```
+
+Hard-refresh your browser (`Ctrl + Shift + R`) on `http://192.168.31.1/cgi-bin/luci/admin/status/overview` and **Status → Jio ODU**.
+
+---
+
 ## ⚡ Quick All-in-One Copy-Paste Sequence
 
 Once `fastboot devices` detects your ODU:
