@@ -27,23 +27,6 @@ If this free guide saved you time or helped unlock your device, consider support
 
 ---
 
-## 🚀 Paid VIP / Full Custom Services
-
-While the **basic bootloader / Fastboot & Root ADB unlock** in this repository is completely free, advanced turnkey solutions and custom firmware mods are available as a **paid service** directly via Telegram: **[@dc_voltage_network](https://t.me/dc_voltage_network)**.
-
-| Feature | Free Public Repo | Paid VIP Service |
-|---|---|---|
-| Clean Boot & Recovery Images | ✅ Included | ✅ Included |
-| Root ADB & Persistent Shell (`unlocked_recoveryfs.ubi`) | ✅ Included | ✅ Included |
-| **One-Click GUI Unlock Tool** | ❌ | ✅ Included |
-| **Custom Web UI** | ❌ | ✅ Included |
-| **ACS Off (TR-069 / CWMP Disabled)** | ❌ | ✅ Included |
-| **Multi-SIM APN Configuration** | ❌ | ✅ Included |
-
-📩 **Interested in VIP / Full Custom Services?** Message **[@dc_voltage_network](https://t.me/dc_voltage_network)** on Telegram.
-
----
-
 ## 📋 Overview
 
 > **Author:** [DC Voltage](https://github.com/dc-voltage)  
