@@ -123,6 +123,75 @@ fastboot reboot
 
 ---
 
+## 🔒 Step 5: Jio Access Permanently OFF (Beginner Guide)
+
+> [!IMPORTANT]
+> **Why do this after unlocking?**  
+> Even after unlocking via Fastboot, the ODU still runs Jio's background remote-management and telemetry services (`cwmpCPE`, `jio_edc`, `jio_heartbeat`). Blocking them permanently prevents Jio from remotely pushing firmware updates, changing settings, or locking your ODU again.
+
+Wait ~30 seconds after `fastboot reboot` for the ODU to boot completely, then run these steps in your terminal (with USB connected):
+
+### 1. Check ADB Connection
+Make sure your PC detects the ODU:
+```bash
+adb devices
+```
+You should see your device ID followed by `device` (for example: `3382e69b    device`).
+
+### 2. Switch ADB to Root (`adb root` + `sleep 2`)
+- By default, `adb shell` logs in as a normal user (`uid=2000`), which does **not** have permission to edit system files or disable services.
+- `adb root` restarts the ADB service on the ODU as **`uid=0(root)`**.
+- `sleep 2` waits 2 seconds so ADB finishes restarting before your next command runs.
+
+```bash
+adb root
+sleep 2
+```
+
+### 3. Permanently Disable Jio Services & Block Jio Servers
+Copy and paste this entire block into your terminal and press **Enter**:
+
+```bash
+adb shell '
+set -e
+mount -o remount,rw /
+trap "mount -o remount,ro / 2>/dev/null || true" EXIT
+
+# 1. Stop & Mask Jio services (symlinks them to /dev/null so they never start on boot)
+systemctl stop jio_edc.service jio_heartbeat.service cwmpCPE.service cwmpscript.service 2>/dev/null || true
+systemctl mask jio_edc.service jio_heartbeat.service cwmpCPE.service cwmpscript.service
+
+# 2. Block Jio ACS, Heartbeat, and EDC domains in /etc/hosts
+sed -i "/acs\.oss\.jio\.com\|jiodeviceheartbeat\|jfdca\.net\|jiophone\.net/d" /etc/hosts
+printf "127.0.0.1 acs.oss.jio.com cr.acs.oss.jio.com\n" >> /etc/hosts
+printf "127.0.0.1 jiodeviceheartbeat-v6.jio.com dev.jiodeviceheartbeat.jio.com wfr.dinj.jfdca.net jpsit.jpdc.jiophone.net jpsit1.jpdc.jiophone.net\n" >> /etc/hosts
+
+# 3. Disable CWMP / ACS in config files and NVRAM
+sed -i "s/^EnableCWMP=1$/EnableCWMP=0/; s/^PeriodicInformEnable=1$/PeriodicInformEnable=0/" /etc/cfg/main/cwmp_V01.cfg /foxusr/broker/cwmp_V01.cfg 2>/dev/null || true
+/bin/cfg -a CWMPENABLE=0 2>/dev/null || true
+/bin/cfg -a CWMPPERIODICINFORMENABLE=0 2>/dev/null || true
+/bin/cfg -a ACSSERVERURL=127.0.0.1 2>/dev/null || true
+/bin/cfg -c 2>/dev/null || true
+
+sync
+'
+```
+
+**What this does (explained simply):**
+- `mount -o remount,rw /` — Temporarily unlocks the read-only system partition so changes can be saved (and `trap ... EXIT` locks it back to `ro` safely when done).
+- `systemctl stop` & `systemctl mask` — Stops Jio's remote management (`cwmpCPE`, `cwmpscript`) and telemetry (`jio_edc`, `jio_heartbeat`) services and permanently blocks them from starting on reboot.
+- `/etc/hosts` — Redirects Jio's ACS/telemetry domains to `127.0.0.1` (nowhere).
+- `/bin/cfg` & `cwmp_V01.cfg` — Turns off TR-069 (`CWMPENABLE=0`) in the ODU's saved configuration.
+
+### 4. Verify Jio Access is Completely OFF
+Run this check:
+```bash
+adb shell "systemctl list-unit-files | grep -iE 'jio|cwmp'; ps | grep -iE 'rjiledc|jio_hb|cwmp' | grep -v grep || echo 'JIO_LOCK_OK'"
+```
+All 4 Jio/CWMP services should show **`masked`**, and the last line should print **`JIO_LOCK_OK`**.
+
+---
+
 ## ⚡ Quick All-in-One Copy-Paste Sequence
 
 Once `fastboot devices` detects your ODU:
